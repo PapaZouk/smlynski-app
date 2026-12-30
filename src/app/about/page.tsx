@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Media } from "@/components/ui/Media";
-import { Testimonials } from "@/components/sections/Testimonials";
-import { feedbacks } from "@/content/feedbacks";
+import { ProjectHighlights } from "@/components/sections/ProjectHighlights";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
@@ -51,11 +50,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <Testimonials
-        feedbacks={feedbacks}
-        header="Opinie naszych klientów"
-        subheader="Cenimy opinie naszych klientów, dlatego zawsze staramy się dostosować do ich potrzeb. Poniżej znajdziesz opinie osób, które skorzystały z naszych usług."
-      />
+      <ProjectHighlights />
     </>
   );
 }

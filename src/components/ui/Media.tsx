@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { optimizedVariant, resolveImage } from "@/lib/images";
+import { imageSrcSet, optimizedVariant, resolveImage } from "@/lib/images";
 
 interface MediaProps {
   /** Image path under /public, or null/undefined to render the placeholder. */
@@ -17,7 +17,7 @@ interface MediaProps {
  *
  * - Renders the branded placeholder whenever a real asset is missing (e.g.
  *   media still to be provided from the old API).
- * - Wraps the image in <picture> with a build-time-generated WebP source
+ * - Wraps the image in <picture> with build-time-generated WebP sources
  *   when one exists (see scripts/optimize-images.mjs); the original file is
  *   the fallback for legacy browsers.
  *
@@ -35,10 +35,10 @@ export function Media({
 }: MediaProps) {
   const resolved = resolveImage(src);
   const optimized = optimizedVariant(resolved);
+  const srcSet = optimized ? imageSrcSet(optimized) : undefined;
+  const imageSizes = sizes ?? "100vw";
 
-  // When a WebP variant exists we preload THAT instead of the original:
-  // next/image's own `priority` preload would otherwise fetch the large
-  // source file in parallel with the WebP the <picture> actually selects.
+  // Preload the same responsive source the picture will select, not the original.
   const img = (
     <Image
       src={resolved}
@@ -59,14 +59,16 @@ export function Media({
   return (
     <>
       {priority && (
-        <link rel="preload" as="image" href={optimized.webp} type="image/webp" />
+        <link
+          rel="preload"
+          as="image"
+          imageSrcSet={srcSet}
+          imageSizes={imageSizes}
+          type="image/webp"
+        />
       )}
       <picture>
-        <source
-          srcSet={optimized.webp}
-          type="image/webp"
-          sizes={fill ? sizes : undefined}
-        />
+        <source srcSet={srcSet} type="image/webp" sizes={imageSizes} />
         {img}
       </picture>
     </>

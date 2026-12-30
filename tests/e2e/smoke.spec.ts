@@ -103,6 +103,11 @@ test.describe("SEO plumbing", () => {
     // Every URL must be canonical-host https — catches a reverted siteUrl.
     expect(body).not.toMatch(/<loc>http:\/\//);
     expect(body).not.toMatch(/<loc>https:\/\/(?!www\.smlynski\.pl)/);
+    const estimatedProject = body.match(
+      /<url>\s*<loc>https:\/\/www\.smlynski\.pl\/projects\/schody-gdansk-jasinskiego<\/loc>[\s\S]*?<\/url>/,
+    );
+    expect(estimatedProject).not.toBeNull();
+    expect(estimatedProject![0]).not.toContain("<lastmod>");
   });
 
   test("robots.txt points at the www sitemap", async ({ request }) => {
@@ -187,16 +192,48 @@ test.describe("media pipeline", () => {
     await expect(img).toHaveAttribute("src", /^\/images\//);
   });
 
-  test("the preloaded hero image is the WebP, not the multi-MB original", async ({
+  test("the hero preloads the same responsive WebP sources it displays", async ({
     page,
   }) => {
     await page.goto("/");
-    // Scoped to /optimized/ — the logo's preload sits first in the DOM.
-    const href = await page
-      .locator('link[rel="preload"][as="image"][href*="/optimized/"]')
-      .first()
-      .getAttribute("href");
-    expect(href).toMatch(/^\/optimized\/images\/.*\.webp$/);
+    const source = page.locator('picture source[type="image/webp"]').first();
+    const preload = page.locator('link[rel="preload"][as="image"][imagesrcset]');
+    await expect(preload).toHaveAttribute(
+      "imagesrcset",
+      (await source.getAttribute("srcset"))!,
+    );
+    await expect(preload).toHaveAttribute("imagesizes", "100vw");
+    await expect(preload).not.toHaveAttribute("href", /hero-image\.jpg$/);
+  });
+
+  test("the browser selects responsive static files instead of Next image optimization", async ({
+    page,
+  }) => {
+    const imageRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "image") imageRequests.push(request.url());
+    });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/");
+    const hero = page.locator("section picture img").first();
+    await expect(hero).toBeVisible();
+    await expect
+      .poll(() => hero.evaluate((image: HTMLImageElement) => image.currentSrc))
+      .toContain("/optimized/images/");
+    const small = await hero.evaluate((image: HTMLImageElement) => image.currentSrc);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect
+      .poll(() => hero.evaluate((image: HTMLImageElement) => image.currentSrc))
+      .toMatch(/-1920\.webp$/);
+    const large = await hero.evaluate((image: HTMLImageElement) => image.currentSrc);
+    expect(small).toMatch(/-640\.webp$/);
+    expect(large).toMatch(/-1920\.webp$/);
+    expect(
+      imageRequests.some((url) => new URL(url).pathname.startsWith("/_next/image")),
+    ).toBe(false);
+    expect(
+      imageRequests.some((url) => new URL(url).pathname === "/images/hero-image.jpg"),
+    ).toBe(false);
   });
 
   test("every image on the projects listing points into /images or /optimized", async ({
@@ -210,6 +247,536 @@ test.describe("media pipeline", () => {
     for (const src of srcs) {
       expect(src).toMatch(/^\/(images|optimized)\//);
     }
+  });
+});
+
+test.describe("new portfolio projects", () => {
+  const galleries = [
+    { slug: "lazienka-i-wnetrza-bakowo-forsycji", count: 7, date: "2025-09-04" },
+    {
+      slug: "schody-gdansk-jasinskiego",
+      count: 7,
+      date: "2026-10",
+      label: "Data orientacyjna:",
+    },
+    { slug: "lazienka-i-korytarz-jelenska-huta", count: 5, date: "2026-12-04" },
+    { slug: "wykonczenie-wnetrz-jagodnik", count: 6, date: "2025-06-16" },
+  ];
+
+  test("home project cards hide photo dates but keep known completion dates", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const section = page.locator('section[aria-labelledby="latest-projects-heading"]');
+    const photoProject = section.locator("article").filter({
+      has: page.locator('a[href="/projects/lazienka-i-korytarz-jelenska-huta"]'),
+    });
+    await expect(photoProject).toBeVisible();
+    await expect(photoProject.locator("time")).toHaveCount(0);
+    await expect(photoProject).toContainText("Jeleńska Huta");
+    const estimatedProject = section.locator("article").filter({
+      has: page.locator('a[href="/projects/schody-gdansk-jasinskiego"]'),
+    });
+    await expect(estimatedProject.locator("time")).toHaveAttribute(
+      "datetime",
+      "2026-10",
+    );
+    await expect(estimatedProject.locator("time")).toHaveText(
+      "Data orientacyjna: październik 2026",
+    );
+    const completedProject = section.locator("article").filter({
+      has: page.locator('a[href="/projects/wykonczenie-wnetrza-mieszkania"]'),
+    });
+    await expect(completedProject.locator("time")).toHaveAttribute(
+      "datetime",
+      "2024-06-11",
+    );
+  });
+
+  test("galleries serve all photos as static WebP, including the lightbox", async ({
+    page,
+    request,
+  }) => {
+    const optimizedRequests: string[] = [];
+    page.on("request", (req) => {
+      if (new URL(req.url()).pathname.startsWith("/_next/image")) {
+        optimizedRequests.push(req.url());
+      }
+    });
+
+    for (const project of galleries) {
+      const response = await page.goto(`/projects/${project.slug}`);
+      expect(response?.status()).toBe(200);
+      await expect(
+        page.locator('section[aria-labelledby="details-heading"]'),
+      ).not.toContainText(
+        /w trakcie prac|na etapie prac|przygotowywan[ey] do dalszego/i,
+      );
+      const images = page.locator('section[aria-labelledby="gallery-heading"] img');
+      await expect(images).toHaveCount(project.count);
+      await images.first().scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          images.first().evaluate((image: HTMLImageElement) => image.currentSrc),
+        )
+        .toContain("/optimized/images/projects/");
+      const sources = await images.evaluateAll((elements) =>
+        elements.map((image) => image.getAttribute("src")),
+      );
+      for (const src of sources) {
+        expect(src).toMatch(/^\/images\/projects\/.*\.webp$/);
+        const imageResponse = await request.get(src!);
+        expect(imageResponse.status(), src!).toBe(200);
+        expect(imageResponse.headers()["content-type"]).toContain("image/webp");
+      }
+      await page.getByRole("button", { name: /Powiększ zdjęcie 1/ }).click();
+      await expect(page.getByRole("dialog").locator("img")).toHaveAttribute(
+        "src",
+        sources[0]!,
+      );
+      await expect
+        .poll(() =>
+          page
+            .getByRole("dialog")
+            .locator("img")
+            .evaluate((image: HTMLImageElement) => image.currentSrc),
+        )
+        .toContain("/optimized/images/projects/");
+      await page.getByRole("button", { name: "Zamknij podgląd" }).click();
+      const date = page.locator("main header time");
+      if (project.date) {
+        await expect(date).toHaveAttribute("datetime", project.date);
+        await expect(date).toContainText(project.label ?? "Zdjęcia:");
+        if (project.label) {
+          await expect(date).toHaveText("Data orientacyjna: październik 2026");
+        }
+      } else {
+        await expect(date).toHaveCount(0);
+      }
+    }
+    expect(optimizedRequests).toEqual([]);
+  });
+
+  test("project dates are ordered consistently, including estimated months", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/projects");
+    const entries: Array<{ href: string | null; date: string | null }> = [];
+    const next = page.getByRole("button", { name: "Następna strona" });
+    while (true) {
+      entries.push(
+        ...(await page.locator("main article").evaluateAll((articles) =>
+          articles.map((article) => ({
+            href: article.querySelector("a")?.getAttribute("href") ?? null,
+            date: article.querySelector("time")?.getAttribute("datetime") ?? null,
+          })),
+        )),
+      );
+      if (await next.isDisabled()) break;
+      await next.click();
+    }
+    const dates = entries.map((entry) => entry.date ?? "");
+    expect(dates).toEqual([...dates].sort().reverse());
+    expect(
+      entries.find((entry) => entry.href === "/projects/schody-gdansk-jasinskiego"),
+    ).toEqual({ href: "/projects/schody-gdansk-jasinskiego", date: "2026-10" });
+
+    await page.goto("/");
+    const home = await page
+      .locator("section article a")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    expect(home).toEqual(entries.slice(0, 6).map((entry) => entry.href));
+
+    await page.goto("/projects/remont-lazienki-gdynia-strzelcow");
+    const photographed = page.locator("main header time");
+    await expect(photographed).toHaveAttribute("datetime", "2025-12-04");
+    await expect(photographed).toContainText("Zdjęcia:");
+
+    await page.goto("/projects/wykonczenie-wnetrza-mieszkania");
+    const completed = page.locator("main header time");
+    await expect(completed).toHaveAttribute("datetime", "2024-06-11");
+    await expect(completed).not.toContainText("Zdjęcia:");
+
+    const sitemap = await (await request.get("/sitemap.xml")).text();
+    for (const project of galleries) {
+      const entry = sitemap
+        .split("<url>")
+        .find((item) => item.includes(`${SITE_URL}/projects/${project.slug}</loc>`));
+      expect(entry).toBeDefined();
+      expect(entry).not.toContain("<lastmod>");
+    }
+    const gdynia = sitemap
+      .split("<url>")
+      .find((item) =>
+        item.includes(`${SITE_URL}/projects/remont-lazienki-gdynia-strzelcow</loc>`),
+      );
+    expect(gdynia).toBeDefined();
+    expect(gdynia).not.toContain("<lastmod>");
+  });
+});
+
+test.describe("project highlights", () => {
+  const slides = [
+    {
+      heading: "Doświadczenie od 2018 roku",
+      image: "/images/projects/bakowo-forsycji/10322.webp",
+      href: "/contact",
+      link: "Porozmawiajmy o Twoim wnętrzu",
+      detail: "Od 2018 roku działamy w Trójmieście",
+    },
+    {
+      heading: "Szeroki zakres prac",
+      image: "/images/projects/jagodnik/9316.webp",
+      href: "/offer",
+      link: "Poznaj naszą ofertę",
+      detail: "Od ścian i sufitów po podłogi i łazienki",
+    },
+    {
+      heading: "Dbałość o detale",
+      image: "/images/projects/gdansk-jasinskiego/24671.webp",
+      href: "/projects/schody-gdansk-jasinskiego",
+      link: "Zobacz schody w Gdańsku",
+      detail: "Wykończenie krawędzi schodów",
+    },
+    {
+      heading: "Praktyczne rozwiązania",
+      image: "/images/projects/jelenska-huta-jarzebinowa/26103.webp",
+      href: "/projects/lazienka-i-korytarz-jelenska-huta",
+      link: "Zobacz łazienkę w Jeleńskiej Hucie",
+      detail: "Wnęki w strefie prysznica",
+    },
+  ];
+
+  for (const path of ["/", "/about"]) {
+    for (const width of [375, 1440]) {
+      test(`shows real project details on ${path} at ${width}px`, async ({
+        page,
+        request,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const imageRequests: string[] = [];
+        page.on("request", (req) => {
+          if (new URL(req.url()).pathname.startsWith("/_next/image")) {
+            imageRequests.push(req.url());
+          }
+        });
+        await page.goto(path);
+        const section = page.locator(
+          'section[aria-labelledby="project-highlights-heading"]',
+        );
+        await expect(
+          section.getByRole("heading", { name: "Co wyróżnia nasze realizacje" }),
+        ).toBeVisible();
+        await expect(page.getByText("Opinie naszych klientów")).toHaveCount(0);
+        for (const slide of slides) {
+          await expect(
+            section.getByRole("button", { name: slide.heading }),
+          ).toBeVisible();
+        }
+        for (const slide of slides) {
+          const button = section.getByRole("button", { name: slide.heading });
+          await button.click();
+          await expect(button).toHaveAttribute("aria-expanded", "true");
+          await expect(section.getByText(slide.detail, { exact: false })).toBeVisible();
+          const image = section.locator("img");
+          await expect(image).toHaveAttribute("src", slide.image);
+          await expect
+            .poll(() =>
+              image.evaluate((element: HTMLImageElement) => element.currentSrc),
+            )
+            .toContain("/optimized/images/projects/");
+          const link = section.getByRole("link", { name: slide.link });
+          await expect(link).toHaveAttribute("href", slide.href);
+          expect((await request.get(slide.href)).status()).toBe(200);
+        }
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth <=
+              document.documentElement.clientWidth,
+          ),
+        ).toBe(true);
+        expect(imageRequests).toEqual([]);
+      });
+    }
+  }
+
+  test("highlights photos grow on desktop while keeping their mobile width", async ({
+    page,
+  }) => {
+    for (const { viewport, minWidth, maxWidth } of [
+      { viewport: 375, minWidth: 342, maxWidth: 344 },
+      { viewport: 1024, minWidth: 379, maxWidth: 383 },
+      { viewport: 1440, minWidth: 433, maxWidth: 437 },
+    ]) {
+      await page.setViewportSize({ width: viewport, height: 900 });
+      await page.goto("/");
+      const figure = page.locator(
+        'section[aria-labelledby="project-highlights-heading"] figure',
+      );
+      const bounds = await figure.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.width).toBeGreaterThanOrEqual(minWidth);
+      expect(bounds!.width).toBeLessThanOrEqual(maxWidth);
+    }
+  });
+
+  test("desktop controls appear on hover or keyboard focus without a visible pause label", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    await section.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    const controls = section.locator(".highlight-controls");
+    await expect(controls).toHaveCSS("opacity", "0");
+    await expect(
+      section.getByText("Zatrzymaj przewijanie", { exact: true }),
+    ).toHaveCount(0);
+    await section.hover();
+    await expect(controls).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await section.getByRole("button", { name: "Następny wyróżnik" }).focus();
+    await expect(controls).toHaveCSS("opacity", "1");
+  });
+
+  test("rotation pauses on hover and with the pause button, then resumes", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.goto("/");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    const nextImage = page.waitForResponse(
+      "**/optimized/images/projects/jagodnik/9316.webp*",
+    );
+    await section.scrollIntoViewIfNeeded();
+    await nextImage;
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    await page.clock.runFor(100);
+    await page.clock.runFor(4800);
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    await page.clock.runFor(300);
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+
+    await section.hover();
+    await page.clock.runFor(11000);
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(5200);
+    await expect(
+      section.getByRole("button", { name: slides[2].heading, expanded: true }),
+    ).toBeVisible();
+
+    await section.getByRole("button", { name: "Zatrzymaj przewijanie" }).click();
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(11000);
+    await expect(
+      section.getByRole("button", { name: slides[2].heading, expanded: true }),
+    ).toBeVisible();
+    await section.getByRole("button", { name: "Wznów przewijanie" }).click();
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(5200);
+    await expect(
+      section.getByRole("button", { name: slides[3].heading, expanded: true }),
+    ).toBeVisible();
+  });
+
+  test("keyboard controls remain usable with reduced motion and do not auto-rotate", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    await page.goto("/about");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    await section.scrollIntoViewIfNeeded();
+    await page.clock.runFor(11000);
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    const next = section.getByRole("button", { name: "Następny wyróżnik" });
+    await next.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+    await expect(next).toBeFocused();
+    await page.clock.runFor(11000);
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+  });
+
+  test("keyboard focus pauses rotation until focus leaves", async ({ page }) => {
+    await page.clock.install();
+    await page.goto("/");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    await section.scrollIntoViewIfNeeded();
+    await page.keyboard.press("Tab");
+    const next = section.getByRole("button", { name: "Następny wyróżnik" });
+    await next.focus();
+    await page.clock.runFor(11000);
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+    await page.clock.runFor(11000);
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+    await page.locator("header a").first().focus();
+    await page.clock.runFor(5200);
+    await expect(
+      section.getByRole("button", { name: slides[2].heading, expanded: true }),
+    ).toBeVisible();
+  });
+
+  test("keeps the previous slide until the next image loads", async ({ page }) => {
+    let releaseImage = () => {};
+    const imageReady = new Promise<void>((resolve) => {
+      releaseImage = resolve;
+    });
+    await page.route("**/optimized/images/projects/jagodnik/**", async (route) => {
+      await imageReady;
+      await route.continue();
+    });
+    await page.goto("/");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    const requested = page.waitForRequest("**/optimized/images/projects/jagodnik/**");
+    await section.getByRole("button", { name: slides[1].heading }).click();
+    await requested;
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    await expect(section.locator("img")).toHaveAttribute("src", slides[0].image);
+    await expect(section.getByRole("link", { name: slides[0].link })).toHaveAttribute(
+      "href",
+      slides[0].href,
+    );
+    releaseImage();
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+    await expect(section.locator("img")).toHaveAttribute("src", slides[1].image);
+    await expect(section.getByRole("link", { name: slides[1].link })).toHaveAttribute(
+      "href",
+      slides[1].href,
+    );
+  });
+
+  test("reports an image loading failure and allows retry", async ({ page }) => {
+    const pattern = "**/optimized/images/projects/jagodnik/**";
+    await page.route(pattern, (route) => route.abort());
+    await page.goto("/");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    const button = section.getByRole("button", {
+      name: slides[1].heading,
+    });
+    await button.click();
+    await expect(section.getByRole("alert")).toContainText(
+      "Nie udało się wczytać zdjęcia",
+    );
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    await page.unroute(pattern);
+    await button.click();
+    await expect(
+      section.getByRole("button", { name: slides[1].heading, expanded: true }),
+    ).toBeVisible();
+    await expect(section.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("first slide remains visible without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto("/");
+    const section = page.locator(
+      'section[aria-labelledby="project-highlights-heading"]',
+    );
+    await expect(
+      section.getByRole("button", { name: slides[0].heading, expanded: true }),
+    ).toBeVisible();
+    await expect(section.getByRole("link", { name: slides[0].link })).toHaveAttribute(
+      "href",
+      slides[0].href,
+    );
+    await context.close();
+  });
+
+  test.describe("touchscreen", () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+
+    test("holding pauses rotation and release or cancellation resumes it", async ({
+      page,
+      context,
+    }) => {
+      await page.clock.install();
+      await page.goto("/");
+      const section = page.locator(
+        'section[aria-labelledby="project-highlights-heading"]',
+      );
+      await section.scrollIntoViewIfNeeded();
+      await expect(section.locator(".highlight-controls")).toHaveCSS("opacity", "1");
+      await page.clock.runFor(100);
+      const box = await section.boundingBox();
+      expect(box).not.toBeNull();
+      const point = { x: box!.x + 25, y: Math.max(100, box!.y + 40), id: 1 };
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await page.clock.runFor(11000);
+      await expect(
+        section.getByRole("button", { name: slides[0].heading, expanded: true }),
+      ).toBeVisible();
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.clock.runFor(5200);
+      await expect(
+        section.getByRole("button", { name: slides[1].heading, expanded: true }),
+      ).toBeVisible();
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await page.clock.runFor(11000);
+      await expect(
+        section.getByRole("button", { name: slides[1].heading, expanded: true }),
+      ).toBeVisible();
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchCancel",
+        touchPoints: [],
+      });
+      await page.clock.runFor(5200);
+      await expect(
+        section.getByRole("button", { name: slides[2].heading, expanded: true }),
+      ).toBeVisible();
+    });
   });
 });
 
@@ -294,16 +861,18 @@ test.describe("consent & analytics", () => {
   test("GA4 is not injected at all when unconfigured (local builds)", async ({
     page,
   }) => {
+    // Gate on the build config (loaded from .env*.local by
+    // playwright.config.ts), NOT on observed output — deciding from the
+    // output would let a regression that injects gtag on an unconfigured
+    // build silently self-skip.
+    test.skip(
+      Boolean(process.env.NEXT_PUBLIC_GA_ID),
+      "GA configured in this build (NEXT_PUBLIC_GA_ID set) — gtag present by design",
+    );
     await page.goto("/");
     // NEXT_PUBLIC_GA_ID unset => no gtag scripts, nothing to consent to.
     const gaCount = await page.evaluate(
       () => document.querySelectorAll("script[src*='googletagmanager']").length,
-    );
-    // On machines whose .env configures GA the script is present by design —
-    // mirror the self-skip of the Consent Mode test instead of failing.
-    test.skip(
-      gaCount > 0,
-      "GA configured in this build (NEXT_PUBLIC_GA_ID set) — gtag present by design",
     );
     expect(gaCount).toBe(0);
   });
@@ -311,27 +880,39 @@ test.describe("consent & analytics", () => {
   test("Consent Mode v2: denied by default, granted only after accept", async ({
     page,
   }) => {
-    await page.goto("/");
-
-    interface ConsentCmd extends Array<unknown> {
-      0: "consent";
-    }
-    const consentCommands = await page.evaluate(() =>
-      ((window as { dataLayer?: ConsentCmd[] }).dataLayer ?? []).filter(
-        (cmd) => Array.isArray(cmd) && cmd[0] === "consent",
-      ),
-    );
-    // Only meaningful when GA is configured (skipped in local builds).
+    // Gate on the build config, not on observed dataLayer contents — the
+    // assertions below are meaningless (and must not fail) without GA.
     test.skip(
-      consentCommands.length === 0,
+      !process.env.NEXT_PUBLIC_GA_ID,
       "GA not configured in this build (NEXT_PUBLIC_GA_ID unset)",
     );
+    await page.goto("/");
+
+    // NB: gtag() pushes Arguments objects (NOT arrays) onto dataLayer, so
+    // these checks index positionally — Array.isArray would never match.
+    // The ga-init inline script runs afterInteractive: wait for its
+    // consent defaults to land before reading them.
+    const sawDefaults = await page
+      .waitForFunction(
+        () =>
+          (
+            (window as unknown as { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? []
+          ).some((cmd) => cmd[0] === "consent" && cmd[1] === "default"),
+        undefined,
+        { timeout: 5_000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    expect(sawDefaults, "ga-init should queue consent defaults").toBe(true);
 
     // Consent Mode v2: the default state must be denied for every category.
-    const defaults = consentCommands.filter((cmd) => cmd[1] === "default");
+    const defaults = await page.evaluate(() =>
+      ((window as unknown as { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? [])
+        .filter((cmd) => cmd[0] === "consent" && cmd[1] === "default")
+        .map((cmd) => cmd[2] as Record<string, string>),
+    );
     expect(defaults.length).toBeGreaterThan(0);
-    for (const cmd of defaults) {
-      const state = cmd[2] as Record<string, string>;
+    for (const state of defaults) {
       expect(state.analytics_storage).toBe("denied");
       expect(state.ad_storage).toBe("denied");
     }
@@ -341,9 +922,10 @@ test.describe("consent & analytics", () => {
     const granted = await page
       .waitForFunction(
         () =>
-          ((window as { dataLayer?: unknown[] }).dataLayer ?? []).some(
+          (
+            (window as unknown as { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? []
+          ).some(
             (cmd) =>
-              Array.isArray(cmd) &&
               cmd[0] === "consent" &&
               cmd[1] === "update" &&
               (cmd[2] as Record<string, string> | undefined)?.analytics_storage ===

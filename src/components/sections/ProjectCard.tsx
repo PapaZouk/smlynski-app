@@ -1,10 +1,19 @@
 import Link from "next/link";
 import type { Project } from "@/lib/types";
 import { formatDate } from "@/lib/format";
+import { projectDate } from "@/lib/projects";
 import { Media } from "@/components/ui/Media";
 
 /** Card linking to a project detail page. Server component — no client JS. */
-export function ProjectCard({ project }: { project: Project }) {
+export function ProjectCard({
+  project,
+  showPhotoDate = true,
+}: {
+  project: Project;
+  showPhotoDate?: boolean;
+}) {
+  const date = projectDate(project);
+
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-lg border border-paper-dark bg-white shadow-sm transition-shadow hover:shadow-lg">
       <div className="relative aspect-[4/3] overflow-hidden bg-paper-dark">
@@ -19,8 +28,15 @@ export function ProjectCard({ project }: { project: Project }) {
       <div className="flex flex-1 flex-col p-5">
         <h3 className="text-xl font-bold text-ink-900">{project.title}</h3>
         <div className="mt-2 flex gap-4 text-sm text-ink-600">
-          <time dateTime={project.completedAt}>{formatDate(project.completedAt)}</time>
-          <span aria-hidden="true">·</span>
+          {date && (showPhotoDate || date.kind !== "photo") && (
+            <>
+              <time dateTime={date.value}>
+                {date.label && `${date.label}: `}
+                {formatDate(date.value)}
+              </time>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <span>{project.location}</span>
         </div>
         <p className="mt-3 line-clamp-3 flex-1 text-ink-700">{project.summary}</p>

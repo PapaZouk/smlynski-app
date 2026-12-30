@@ -1,11 +1,10 @@
 import { projects } from "@/content/projects";
+import { compareProjectDates } from "@/lib/projects";
 import { ProjectCard } from "./ProjectCard";
 
 /** "Latest projects" home section — the 6 most recent, sorted by date. */
 export function LatestProjects() {
-  const latest = [...projects]
-    .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
-    .slice(0, 6);
+  const latest = [...projects].sort(compareProjectDates).slice(0, 6);
 
   return (
     <section
@@ -20,13 +19,13 @@ export function LatestProjects() {
           Nasze najnowsze realizacje
         </h2>
         <p className="mt-4 text-lg text-ink-700">
-          Sprawdź, co ostatnio kończyliśmy w Gdańsku, Gdyni, Sopocie i okolicach.
+          Poznaj nasze prace w Gdańsku, Gdyni, Sopocie i okolicach.
         </p>
       </div>
       <ul className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {latest.map((project) => (
           <li key={project.slug} className="h-full">
-            <ProjectCard project={project} />
+            <ProjectCard project={project} showPhotoDate={false} />
           </li>
         ))}
       </ul>

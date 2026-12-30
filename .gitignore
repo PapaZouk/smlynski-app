@@ -39,3 +39,6 @@ blob-report/
 # vitepress (local docs server only — never built or deployed)
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# original images used for optimization
+originals/

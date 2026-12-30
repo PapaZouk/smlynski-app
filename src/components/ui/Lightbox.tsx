@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import Image from "next/image";
-import { optimizedVariant } from "@/lib/images";
+import { imageSrcSet, optimizedVariant } from "@/lib/images";
 
 interface LightboxProps {
   /** Already-resolved image path (see resolveImage). */
@@ -53,7 +53,9 @@ export function Lightbox({ src, alt, onClose }: LightboxProps) {
       </button>
       {/* <picture> with no <source> degrades to a plain <img>. */}
       <picture>
-        {optimized && <source srcSet={optimized.webp} type="image/webp" />}
+        {optimized && (
+          <source srcSet={imageSrcSet(optimized)} sizes="90vw" type="image/webp" />
+        )}
         <Image
           src={src}
           alt={alt}
