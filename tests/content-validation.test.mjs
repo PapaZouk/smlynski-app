@@ -17,7 +17,7 @@ test("estimated months render without a fabricated day and sort with other dates
   ];
   assert.equal(formatDate("2026-10"), "październik 2026");
   assert.equal(formatDate("2024-06-11"), "11 czerwca 2024");
-  assert.equal(projectDate(projects[1]).label, "Data orientacyjna");
+  assert.deepEqual(projectDate(projects[1]), { value: "2026-10" });
   assert.deepEqual(
     projects.sort(compareProjectDates).map((project) => project.slug),
     ["estimated", "photo", "completed", "undated"],

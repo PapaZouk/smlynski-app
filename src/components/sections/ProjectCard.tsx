@@ -5,13 +5,7 @@ import { projectDate } from "@/lib/projects";
 import { Media } from "@/components/ui/Media";
 
 /** Card linking to a project detail page. Server component — no client JS. */
-export function ProjectCard({
-  project,
-  showPhotoDate = true,
-}: {
-  project: Project;
-  showPhotoDate?: boolean;
-}) {
+export function ProjectCard({ project }: { project: Project }) {
   const date = projectDate(project);
 
   return (
@@ -28,12 +22,9 @@ export function ProjectCard({
       <div className="flex flex-1 flex-col p-5">
         <h3 className="text-xl font-bold text-ink-900">{project.title}</h3>
         <div className="mt-2 flex gap-4 text-sm text-ink-600">
-          {date && (showPhotoDate || date.kind !== "photo") && (
+          {date && (
             <>
-              <time dateTime={date.value}>
-                {date.label && `${date.label}: `}
-                {formatDate(date.value)}
-              </time>
+              <time dateTime={date.value}>{formatDate(date.value)}</time>
               <span aria-hidden="true">·</span>
             </>
           )}

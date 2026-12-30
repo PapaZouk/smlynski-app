@@ -3,17 +3,13 @@ import type { Project } from "@/lib/types";
 /** Prefer completion, then an estimated month, then a photograph date. */
 export function projectDate(project: Project) {
   if (project.completedAt) {
-    return { value: project.completedAt, label: undefined, kind: "completed" };
+    return { value: project.completedAt };
   }
   if (project.estimatedAt) {
-    return {
-      value: project.estimatedAt,
-      label: "Data orientacyjna",
-      kind: "estimated",
-    };
+    return { value: project.estimatedAt };
   }
   if (project.photographedAt) {
-    return { value: project.photographedAt, label: "Zdjęcia", kind: "photo" };
+    return { value: project.photographedAt };
   }
   return undefined;
 }
