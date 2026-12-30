@@ -60,26 +60,35 @@ There is **no runtime API** — edit a file, commit, push, and Vercel redeploys.
 | `site.ts`      | Company details, navigation, contact data            |
 | `projects.ts`  | Portfolio projects (realizacje) → `/projects/<slug>` |
 | `offers.ts`    | Service offers → `/offer/<slug>`                     |
-| `feedbacks.ts` | Customer testimonials                                |
+| `feedbacks.ts` | Example testimonials (not displayed on the site)     |
 
 Entries currently marked with a **`PRZYKŁAD`** comment are sample data — replace
 them with the real content from the old API.
 
 **Adding a project** (`projects.ts`): copy an existing entry. The `slug` must be
 unique and kebab-case — it becomes the page address `/projects/<slug>`. Set
-`location`, `completedAt` (ISO `YYYY-MM-DD`), `summary`, and `details` (array of
-paragraphs). Put images under `public/images/projects/<slug>/` and reference them
-in `images` (first entry is the cover); an empty array renders the placeholder.
+`location`, `summary`, and `details` (array of paragraphs). Set `completedAt`
+only when the completion date is known, `estimatedAt` for an approximate month
+(ISO `YYYY-MM`), or `photographedAt` when only the latest photo date is known.
+Exact dates use ISO `YYYY-MM-DD`; all are optional. Projects are sorted by
+completion, estimated, or photo date (in that order of preference), with undated
+entries last. Put images under `public/images/projects/<slug>/` and reference them in
+`images` (first entry is the cover); an empty array renders the placeholder.
 
 **Adding an offer** (`offers.ts`): copy an entry, use a unique kebab-case `slug`
 (→ `/offer/<slug>`), fill `title`, `summary`, `details`. Cover image goes in
 `public/images/offers/<slug>.jpg` and is referenced via `image`; `image: null`
 renders the placeholder.
 
-**Adding a feedback** (`feedbacks.ts`): copy an entry and set a unique `id`
-(e.g. `"opinia-3"`) plus `name`, optional `surname`/`company`, and `message`.
+The home and about pages showcase project details instead of testimonials.
+Edit the customer benefits and supporting project images in
+`src/components/sections/ProjectHighlights.tsx`. Keep claims grounded in the
+company information, offer, and relevant projects. Each image must belong to
+the corresponding project; invalid selections fail the build.
+The examples in `feedbacks.ts` are not displayed and must not be presented as
+real customer reviews.
 
-All of the above rules (unique kebab-case slugs, ISO `YYYY-MM-DD` dates,
+All of the above rules (unique kebab-case slugs, ISO dates and estimated months,
 non-blank required fields, unique feedback ids, referenced files existing)
 are **enforced at build time** by `scripts/check-content.mjs` — a mistake
 fails `npm run build` with a message naming the offending entry.
@@ -91,7 +100,7 @@ root-relative path:
 
 ```
 public/images/
-├── projects/<slug>/1.jpg   # project galleries (cover = first image)
+├── projects/<slug>/1.webp  # project galleries (cover = first image)
 ├── offers/<slug>.jpg       # offer cover images
 ├── placeholder.svg         # branded fallback rendered by <Media>
 └── …                       # shared assets (hero, logos, etc.)
@@ -99,11 +108,16 @@ public/images/
 
 - Empty/`null` image references render the branded placeholder via
   `src/components/ui/Media.tsx` — the site never shows broken images.
-- **Automatic WebP optimization (ADR 0011):** files ≥ 100 KB are converted at
-  build time (sharp, quality 75, max 1920 px) into `public/optimized/` and served
-  via `<picture>` with the original as legacy fallback. Generated files are
-  gitignored — just drop the original into `public/images/` and the pipeline
-  handles the rest on the next dev/build run.
+- **Responsive WebP optimization (ADR 0011):** on dev/build, `sharp` produces
+  widths up to 1920 px for JPEG/PNG files ≥ 100 KB and for WebP files in
+  `public/images/`. The browser selects a static variant via `srcset`; existing
+  WebP files are copied without recompression at their original width when
+  possible. Generated files are gitignored, while the original remains the fallback.
+- Image optimization runs at build time, not through Vercel's image optimizer
+  or `/_next/image`. Static files may still be cached by the CDN or browser;
+  generated filenames change when the image or processing settings change.
+- Keep archival originals outside `public/`, for example in
+  `originals/projects/`, so they are not included in the export.
 - `npm run build` runs `scripts/check-content.mjs` first and **fails the build**
   if a referenced file is missing under `public/` (alongside other content
   validation — unique slugs, valid dates, non-blank fields).

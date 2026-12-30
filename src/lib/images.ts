@@ -5,9 +5,7 @@ export const FALLBACK_IMAGE = "/images/placeholder.svg";
 
 /** One entry of the build-time image manifest (scripts/optimize-images.mjs). */
 export interface OptimizedImage {
-  webp: string;
-  width: number;
-  height: number;
+  sources: { src: string; width: number }[];
 }
 
 /** Resolve a content image path to something renderable.
@@ -24,13 +22,17 @@ export function resolveImage(src: string | null | undefined): string {
 }
 
 /**
- * Look up the WebP variant of an image path, if one was generated.
+ * Look up responsive WebP sources of an image path, if generated.
  *
  * The manifest is produced by `npm run optimize:images` (runs automatically
  * before dev/build). Unknown paths (placeholders, SVGs, small files) return
  * undefined and render as plain <img>.
  */
 export function optimizedVariant(resolvedSrc: string): OptimizedImage | undefined {
-  return imageManifest[resolvedSrc as keyof typeof imageManifest] as
-    OptimizedImage | undefined;
+  const manifest: Record<string, OptimizedImage> = imageManifest;
+  return manifest[resolvedSrc];
+}
+
+export function imageSrcSet(image: OptimizedImage): string {
+  return image.sources.map(({ src, width }) => `${src} ${width}w`).join(", ");
 }

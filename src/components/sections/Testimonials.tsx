@@ -82,27 +82,7 @@ export function Testimonials({ feedbacks, header, subheader }: TestimonialsProps
             >
               <p className="text-paper/90">{feedback.message}</p>
               <div className="mt-4">
-                <p className="font-semibold text-gold-300">
-                  {feedback.name} {feedback.surname}
-                </p>
-                {feedback.company && (
-                  <p className="mt-1 flex items-center gap-2 text-sm text-paper/60">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 20 20"
-                      fill="currentColor"
-                      className="h-4 w-4"
-                      aria-hidden="true"
-                    >
-                      <path
-                        fillRule="evenodd"
-                        d="M4 16a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4Zm5-1a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-1Zm1-4a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-3Z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                    {feedback.company}
-                  </p>
-                )}
+                <p className="font-semibold text-gold-300">Klient</p>
               </div>
             </li>
           ))}

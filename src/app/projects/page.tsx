@@ -2,6 +2,7 @@ import { projects } from "@/content/projects";
 import { ProjectGrid } from "@/components/sections/ProjectGrid";
 import { JsonLd, breadcrumbJsonLd } from "@/components/seo/JsonLd";
 import { pageMetadata } from "@/lib/seo";
+import { compareProjectDates } from "@/lib/projects";
 
 export const metadata = pageMetadata({
   path: "/projects",
@@ -12,9 +13,7 @@ export const metadata = pageMetadata({
 
 /** Projects listing page. Data is statically imported and sorted at build. */
 export default function ProjectsPage() {
-  const sorted = [...projects].sort((a, b) =>
-    b.completedAt.localeCompare(a.completedAt),
-  );
+  const sorted = [...projects].sort(compareProjectDates);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
@@ -31,7 +30,7 @@ export default function ProjectsPage() {
         <p className="mt-4 text-lg leading-relaxed text-ink-700">
           Realizujemy prace remontowe i wykończeniowe na terenie całego Trójmiasta — od
           pojedynczych pomieszczeń po kompleksowe wykończenia mieszkań. Poniżej wybór
-          ostatnich zakończonych zleceń.
+          naszych prac.
         </p>
       </div>
       <div className="mt-12">

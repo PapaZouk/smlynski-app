@@ -13,8 +13,12 @@ export interface Project {
   summary: string;
   /** Human readable location, e.g. "Gdańsk". */
   location: string;
-  /** Completion date as an ISO string (YYYY-MM-DD). */
-  completedAt: string;
+  /** Completion date as an ISO string (YYYY-MM-DD), when known. */
+  completedAt?: string;
+  /** Approximate project month as an ISO string (YYYY-MM), when known. */
+  estimatedAt?: string;
+  /** Date of the latest photograph as an ISO string, when known. */
+  photographedAt?: string;
   /** Detail page paragraphs. */
   details: string[];
   /** Image paths under /public; the first one is the cover. Empty = placeholder. */
@@ -42,8 +46,5 @@ export interface Offer {
 export interface Feedback {
   /** Stable id used as React key. */
   id: string;
-  name: string;
-  surname?: string;
-  company?: string;
   message: string;
 }

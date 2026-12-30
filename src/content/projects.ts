@@ -8,14 +8,105 @@ import type { Project } from "@/lib/types";
  * 2. `slug` musi być unikalny i w formacie kebab-case — posłuży jako adres
  *    strony (/projects/{slug}).
  * 3. Zdjęcia włóż do `public/images/projects/{slug}/` i wpisz ścieżkę
- *    np. "/images/projects/remont-lazienki-gdansk/1.jpg".
+ *    np. "/images/projects/remont-lazienki-gdansk/1.webp".
  *    Pusta tablica = placeholder (docs/adr/0005-media-placeholders.md).
+ * 4. Podaj `completedAt` dla znanej daty zakończenia, `estimatedAt` dla
+ *    orientacyjnego miesiąca (RRRR-MM) lub `photographedAt` dla daty zdjęcia.
+ *    Wszystkie daty można pominąć.
  *
  * Wpisy poniżej pochodzą z smlynski-api (eksport `projects.json`) — nowsze
  * realizacje dodawane są ręcznie.
  */
 
 export const projects: Project[] = [
+  {
+    slug: "lazienka-i-wnetrza-bakowo-forsycji",
+    title: "Łazienka i wnętrza w Bąkowie",
+    summary:
+      "Łazienka w odcieniach szarości oraz jasne wnętrza z dekoracyjnymi liniami na sufitach przy ul. Forsycji w Bąkowie.",
+    location: "Bąkowo, ul. Forsycji",
+    photographedAt: "2025-09-04",
+    details: [
+      "Realizacja w Bąkowie łączy elegancką łazienkę z jasnymi wnętrzami o nowoczesnym charakterze.",
+      "W łazience szare powierzchnie o kamiennym wzorze łączą się z białą wanną, przeszkloną strefą prysznica i ciemnymi detalami. Podświetlane wnęki wprowadzają ciepły akcent.",
+      "Jasne ściany i geometryczne linie na sufitach podkreślają przestronny, minimalistyczny styl pomieszczeń.",
+    ],
+    images: [
+      "/images/projects/bakowo-forsycji/10322.webp",
+      "/images/projects/bakowo-forsycji/10321.webp",
+      "/images/projects/bakowo-forsycji/10235.webp",
+      "/images/projects/bakowo-forsycji/10236.webp",
+      "/images/projects/bakowo-forsycji/10240.webp",
+      "/images/projects/bakowo-forsycji/10241.webp",
+      "/images/projects/bakowo-forsycji/10242.webp",
+    ],
+    relatedOffer: "remonty-wnetrz-mieszkan-i-domow",
+  },
+  {
+    slug: "schody-gdansk-jasinskiego",
+    title: "Schody w Gdańsku przy ul. Jasińskiego",
+    summary:
+      "Wykończenie schodów w ciepłym odcieniu drewna, zestawione z jasnymi ścianami i podłogą.",
+    location: "Gdańsk, ul. Jasińskiego 13",
+    estimatedAt: "2026-10",
+    details: [
+      "Schody przy ul. Jasińskiego w Gdańsku łączą ciepły odcień drewna z jasnym, nowoczesnym wnętrzem.",
+      "Stopnie w ciepłym odcieniu drewna kontrastują z jasnymi ścianami. Zabiegowy układ stopni dopasowuje bieg schodów do przestrzeni klatki schodowej.",
+      "Wykończenie krawędzi i połączenie schodów z podłogą na piętrze tworzą spójną, elegancką całość.",
+    ],
+    images: [
+      "/images/projects/gdansk-jasinskiego/24671.webp",
+      "/images/projects/gdansk-jasinskiego/24659.webp",
+      "/images/projects/gdansk-jasinskiego/24660.webp",
+      "/images/projects/gdansk-jasinskiego/24661.webp",
+      "/images/projects/gdansk-jasinskiego/24662.webp",
+      "/images/projects/gdansk-jasinskiego/24673.webp",
+      "/images/projects/gdansk-jasinskiego/24677.webp",
+    ],
+  },
+  {
+    slug: "lazienka-i-korytarz-jelenska-huta",
+    title: "Łazienka i korytarz w Jeleńskiej Hucie",
+    summary:
+      "Jasna strefa prysznica z wnękami oraz korytarz z geometrycznym oświetleniem przy ul. Jarzębinowej.",
+    location: "Jeleńska Huta, ul. Jarzębinowa 30",
+    photographedAt: "2026-12-04",
+    details: [
+      "Realizacja w Jeleńskiej Hucie łączy stonowaną elegancję strefy prysznica z wyrazistym oświetleniem korytarza.",
+      "W prysznicu jasne powierzchnie o kamiennym wzorze uzupełniają wnęki na kosmetyki oraz armatura w ciepłym metalicznym odcieniu.",
+      "W korytarzu świetlne linie na ścianach i suficie tworzą geometryczny układ, a podłoga ułożona we wzór jodełki ociepla przestrzeń.",
+    ],
+    images: [
+      "/images/projects/jelenska-huta-jarzebinowa/26102.webp",
+      "/images/projects/jelenska-huta-jarzebinowa/26104.webp",
+      "/images/projects/jelenska-huta-jarzebinowa/26103.webp",
+      "/images/projects/jelenska-huta-jarzebinowa/26099.webp",
+      "/images/projects/jelenska-huta-jarzebinowa/26283.webp",
+    ],
+    relatedOffer: "remonty-wnetrz-mieszkan-i-domow",
+  },
+  {
+    slug: "wykonczenie-wnetrz-jagodnik",
+    title: "Wykończenie wnętrz w Jagodniku",
+    summary:
+      "Jasne wnętrza w Jagodniku z podłogą w jodełkę, dekoracyjnymi ścianami i przestrzenią wokół kominka.",
+    location: "Jagodnik",
+    photographedAt: "2025-06-16",
+    details: [
+      "Wnętrza w Jagodniku łączą jasną kolorystykę z dekoracyjnymi detalami i przytulnym charakterem.",
+      "W jasnej przestrzeni dziennej uwagę zwracają podłoga w jodełkę, duże przeszklenie i zabudowa wokół kominka.",
+      "Dekoracyjne wzory na ścianach oraz ciemny akcent wokół jednego z okien nadają poszczególnym pomieszczeniom odmienny charakter.",
+    ],
+    images: [
+      "/images/projects/jagodnik/9299.webp",
+      "/images/projects/jagodnik/9303.webp",
+      "/images/projects/jagodnik/9316.webp",
+      "/images/projects/jagodnik/9317.webp",
+      "/images/projects/jagodnik/9304.webp",
+      "/images/projects/jagodnik/9305.webp",
+    ],
+    relatedOffer: "remonty-wnetrz-mieszkan-i-domow",
+  },
   {
     slug: "wykonczenie-wnetrza-mieszkania",
     title: "Wykończenie wnętrza mieszkania",
@@ -106,7 +197,7 @@ export const projects: Project[] = [
     summary:
       "Nowoczesna łazienka w Gdyni – jasne wielkoformatowe płytki, bezprogowa strefa prysznica i podwieszana zabudowa. Funkcjonalne wnętrze dopracowane w każdym detalu.",
     location: "Gdynia, ul. Strzelców 51/6",
-    completedAt: "2025-11-15",
+    photographedAt: "2025-12-04",
     details: [
       "Remont łazienki w Gdyni: kompleksowa realizacja od demontażu starego wyposażenia po finalne wykończenie – układy, instalacje i estetyka w jednym projekcie.",
       "Ściany i podłoga: jasne, wielkoformatowe płytki ceramiczne ułożone z wąskimi fugami, optycznie powiększające pomieszczenie.",

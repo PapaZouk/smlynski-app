@@ -17,7 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const projectPages = projects.map((project) => ({
     url: absoluteUrl(`/projects/${project.slug}`),
-    lastModified: new Date(project.completedAt),
+    ...(project.completedAt && { lastModified: new Date(project.completedAt) }),
     changeFrequency: "monthly" as const,
     priority: 0.6,
   }));

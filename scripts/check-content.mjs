@@ -7,7 +7,7 @@
  * verifies invariants the TypeScript compiler cannot express:
  *
  *  - slugs are unique and kebab-case (they become URL paths)
- *  - completedAt is a real ISO date (YYYY-MM-DD), not in the future
+ *  - project dates and estimated months, when present, are valid and non-future
  *  - required string fields are non-empty (accidental "" fails the build,
  *    not production with blank sections)
  *  - details arrays have at least one non-blank entry
@@ -33,6 +33,7 @@ const PUBLIC_DIR = resolve(import.meta.dirname, "../public");
 
 const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_MONTH = /^(\d{4})-(\d{2})$/;
 
 const errors = [];
 const fail = (message) => errors.push(message);
@@ -145,28 +146,51 @@ function checkProjects(projects, offerSlugs) {
       }
     }
 
-    // completedAt: real calendar date (rejects 2024-02-31), not the future.
-    const match = ISO_DATE.exec(project.completedAt ?? "");
-    if (!match) {
-      fail(
-        `${label}: completedAt "${project.completedAt}" must be an ISO date (YYYY-MM-DD)`,
-      );
-    } else {
-      const [, y, m, d] = match;
-      const date = new Date(`${project.completedAt}T00:00:00Z`);
-      if (
-        Number.isNaN(date.getTime()) ||
-        date.getUTCFullYear() !== Number(y) ||
-        date.getUTCMonth() + 1 !== Number(m) ||
-        date.getUTCDate() !== Number(d)
-      ) {
+    for (const field of ["completedAt", "photographedAt"]) {
+      if (project[field] === undefined) continue;
+      const match =
+        typeof project[field] === "string" ? ISO_DATE.exec(project[field]) : null;
+      if (!match) {
+        fail(`${label}: ${field} "${project[field]}" must be an ISO date (YYYY-MM-DD)`);
+      } else {
+        const [, y, m, d] = match;
+        const date = new Date(`${project[field]}T00:00:00Z`);
+        if (
+          Number.isNaN(date.getTime()) ||
+          date.getUTCFullYear() !== Number(y) ||
+          date.getUTCMonth() + 1 !== Number(m) ||
+          date.getUTCDate() !== Number(d)
+        ) {
+          fail(`${label}: ${field} "${project[field]}" is not a real calendar date`);
+        } else if (date.getTime() > Date.now()) {
+          fail(`${label}: ${field} "${project[field]}" is in the future`);
+        }
+      }
+    }
+
+    if (project.estimatedAt !== undefined) {
+      const match =
+        typeof project.estimatedAt === "string"
+          ? ISO_MONTH.exec(project.estimatedAt)
+          : null;
+      if (!match) {
         fail(
-          `${label}: completedAt "${project.completedAt}" is not a real calendar date`,
+          `${label}: estimatedAt "${project.estimatedAt}" must be an ISO month (YYYY-MM)`,
         );
-      } else if (date.getTime() > Date.now()) {
-        fail(
-          `${label}: completedAt "${project.completedAt}" is in the future (a completed project cannot be)`,
-        );
+      } else {
+        const [, y, m] = match;
+        const date = new Date(`${project.estimatedAt}-01T00:00:00Z`);
+        if (
+          Number.isNaN(date.getTime()) ||
+          date.getUTCFullYear() !== Number(y) ||
+          date.getUTCMonth() + 1 !== Number(m)
+        ) {
+          fail(
+            `${label}: estimatedAt "${project.estimatedAt}" is not a real calendar month`,
+          );
+        } else if (date.getTime() > Date.now()) {
+          fail(`${label}: estimatedAt "${project.estimatedAt}" is in the future`);
+        }
       }
     }
   }
@@ -196,7 +220,7 @@ function checkFeedbacks(feedbacks) {
   const seen = new Set();
   for (const [index, feedback] of feedbacks.entries()) {
     const label = `feedbacks[${index}]`;
-    for (const field of ["id", "name", "surname", "message"]) {
+    for (const field of ["id", "message"]) {
       if (!nonBlank(feedback[field])) {
         fail(`${label}: "${field}" is empty`);
       }

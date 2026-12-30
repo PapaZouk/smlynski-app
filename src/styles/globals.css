@@ -78,3 +78,25 @@
     animation: none !important;
   }
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .highlight-controls {
+    opacity: 0;
+  }
+
+  .project-highlights:hover .highlight-controls,
+  .project-highlights:focus-within .highlight-controls {
+    opacity: 1;
+  }
+}
+
+@keyframes highlight-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

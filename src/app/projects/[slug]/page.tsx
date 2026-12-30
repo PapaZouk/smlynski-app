@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/format";
 import { Gallery } from "@/components/sections/Gallery";
 import { JsonLd, breadcrumbJsonLd } from "@/components/seo/JsonLd";
 import { pageMetadata } from "@/lib/seo";
+import { projectDate } from "@/lib/projects";
 
 interface ProjectDetailProps {
   params: Promise<{ slug: string }>;
@@ -44,6 +45,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailProps) 
   const relatedOffer = project.relatedOffer
     ? offers.find((entry) => entry.slug === project.relatedOffer)
     : undefined;
+  const date = projectDate(project);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
@@ -97,25 +99,25 @@ export default async function ProjectDetailPage({ params }: ProjectDetailProps) 
             </svg>
             {project.location}
           </span>
-          <time
-            dateTime={project.completedAt}
-            className="inline-flex items-center gap-2"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="h-5 w-5"
-              aria-hidden="true"
-            >
-              <path
-                fillRule="evenodd"
-                d="M5.75 2a.75.75 0 0 1 .75.75V4h7V2.75a.75.75 0 0 1 1.5 0V4h.25A2.75 2.75 0 0 1 17 6.75v8.5A2.75 2.75 0 0 1 14.25 18H5.75A2.75 2.75 0 0 1 3 15.25v-8.5A2.75 2.75 0 0 1 5.75 4H6V2.75A.75.75 0 0 1 6.75 2Zm0 3.5h8.5a1.25 1.25 0 0 1 1.25 1.25v6.25a1.25 1.25 0 0 1-1.25 1.25h-8.5a1.25 1.25 0 0 1-1.25-1.25V6.75A1.25 1.25 0 0 1 5.75 5.5Z"
-                clipRule="evenodd"
-              />
-            </svg>
-            {formatDate(project.completedAt)}
-          </time>
+          {date && (
+            <time dateTime={date.value} className="inline-flex items-center gap-2">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="h-5 w-5"
+                aria-hidden="true"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M5.75 2a.75.75 0 0 1 .75.75V4h7V2.75a.75.75 0 0 1 1.5 0V4h.25A2.75 2.75 0 0 1 17 6.75v8.5A2.75 2.75 0 0 1 14.25 18H5.75A2.75 2.75 0 0 1 3 15.25v-8.5A2.75 2.75 0 0 1 5.75 4H6V2.75A.75.75 0 0 1 6.75 2Zm0 3.5h8.5a1.25 1.25 0 0 1 1.25 1.25v6.25a1.25 1.25 0 0 1-1.25 1.25h-8.5a1.25 1.25 0 0 1-1.25-1.25V6.75A1.25 1.25 0 0 1 5.75 5.5Z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              {date.label && `${date.label}: `}
+              {formatDate(date.value)}
+            </time>
+          )}
         </div>
       </header>
 

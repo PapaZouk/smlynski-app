@@ -1,40 +1,27 @@
 #!/usr/bin/env node
 /**
- * Build-time image optimization.
- *
- * Scans public/images/ for raster files (jpg/jpeg/png) above SIZE_THRESHOLD,
- * generates WebP versions (quality 75, max 1920px wide) under
- * public/optimized/, and writes a manifest to src/lib/image-manifest.json
- * consumed by the <Media>/<Lightbox> components (via <picture>).
- *
- * Design notes:
- * - public/optimized/ is fully gitignored and regenerated on every
- *   dev/build run — user-provided images under public/images/ are never
- *   ignored, so dropping real photos into the repo "just works".
- * - Incremental: files whose WebP is up to date (mtime) are skipped, so
- *   `predev` runs in milliseconds after the first run.
- * - Orphaned WebP files (source removed) are deleted.
- *
- * The static export serves images unoptimized (next/image loader is off),
- * so this script is the site's image optimization pipeline.
- * See docs/adr/0011-image-pipeline.md.
+ * Generate static responsive WebP variants before dev/build.
+ * The manifest is consumed by Media and Lightbox; no image server is needed.
  */
-
-import { readdir, stat, writeFile, unlink, mkdir } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  readdir,
+  readFile,
+  stat,
+  writeFile,
+  unlink,
+  mkdir,
+  rename,
+} from "node:fs/promises";
 import { join, relative, resolve, dirname, extname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
 
-const PUBLIC_DIR = resolve(import.meta.dirname, "../public");
-const IMAGES_DIR = join(PUBLIC_DIR, "images");
-const OPTIMIZED_DIR = join(PUBLIC_DIR, "optimized");
-const MANIFEST_PATH = resolve(import.meta.dirname, "../src/lib/image-manifest.json");
-
-const RASTER_EXTENSIONS = new Set([".jpg", ".jpeg", ".png"]);
-const SIZE_THRESHOLD_BYTES = 100 * 1024; // skip small files (< 100 KB)
+const RASTER_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const SIZE_THRESHOLD_BYTES = 100 * 1024;
+const WIDTHS = [320, 640, 960, 1280, 1920];
 const WEBP_QUALITY = 75;
-const MAX_WIDTH = 1920;
 
-/** Recursively list files under a directory. */
 async function listFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   const files = [];
@@ -42,111 +29,145 @@ async function listFiles(dir) {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...(await listFiles(fullPath)));
-    } else {
+    } else if (entry.isFile()) {
       files.push(fullPath);
     }
   }
   return files;
 }
 
-async function isUpToDate(sourcePath, targetPath) {
+function webPath(publicDir, file) {
+  return `/${relative(publicDir, file).split("\\").join("/")}`;
+}
+
+async function existingVariant(file, width) {
   try {
-    const [source, target] = await Promise.all([stat(sourcePath), stat(targetPath)]);
-    return target.mtimeMs >= source.mtimeMs;
-  } catch {
-    return false;
+    await stat(file);
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
   }
+  const metadata = await sharp(file).metadata();
+  if (metadata.format !== "webp" || metadata.width !== width) {
+    throw new Error(`Invalid cached image variant: ${file}`);
+  }
+  return true;
 }
 
-/** Web path for a public file, e.g. public/images/a.jpg -> /images/a.jpg */
-function webPath(publicPath) {
-  return `/${relative(PUBLIC_DIR, publicPath).split("\\").join("/")}`;
-}
-
-async function main() {
+export async function optimizeImages(publicDir, manifestPath) {
   const started = Date.now();
-
-  const allFiles = await listFiles(IMAGES_DIR);
-  const candidates = [];
-  for (const file of allFiles) {
-    const ext = extname(file).toLowerCase();
-    if (!RASTER_EXTENSIONS.has(ext)) {
-      continue;
-    }
-    const info = await stat(file);
-    if (info.size >= SIZE_THRESHOLD_BYTES) {
-      candidates.push({ file, ext, size: info.size });
-    }
-  }
-
+  const imagesDir = join(publicDir, "images");
+  const optimizedDir = join(publicDir, "optimized", "images");
   const manifest = {};
+  const validTargets = new Set();
+  const pipelineHash = createHash("sha256")
+    .update(await readFile(fileURLToPath(import.meta.url)))
+    .update(JSON.stringify(sharp.versions))
+    .digest("hex");
   let generated = 0;
-  let skipped = 0;
+  let reused = 0;
 
-  for (const { file, ext } of candidates) {
-    // Original: /images/projects/lazienka.jpg -> WebP: /optimized/images/projects/lazienka.webp
-    const relativePath = relative(IMAGES_DIR, file).split("\\").join("/");
-    const webpRelativePath = relativePath.replace(new RegExp(`\\${ext}$`), ".webp");
-    const targetWebPath = `/optimized/images/${webpRelativePath}`;
-    const targetFile = join(PUBLIC_DIR, targetWebPath.slice(1));
+  for (const file of await listFiles(imagesDir)) {
+    const ext = extname(file).toLowerCase();
+    if (!RASTER_EXTENSIONS.has(ext)) continue;
+    if (ext !== ".webp" && (await stat(file)).size < SIZE_THRESHOLD_BYTES) continue;
 
-    if (await isUpToDate(file, targetFile)) {
-      skipped += 1;
-    } else {
-      await mkdir(dirname(targetFile), { recursive: true });
-      // .rotate() bakes EXIF orientation into the pixels — important for
-      // phone photos, which Next.js would otherwise display unrotated
-      // (no transformation happens with images.unoptimized).
-      await sharp(file)
-        .rotate()
-        .resize({ width: MAX_WIDTH, withoutEnlargement: true })
-        .webp({ quality: WEBP_QUALITY })
-        .toFile(targetFile);
-      generated += 1;
+    const bytes = await readFile(file);
+    const metadata = await sharp(bytes).metadata();
+    if (!metadata.width || !metadata.height || (metadata.pages ?? 1) !== 1) {
+      throw new Error(`Unsupported image dimensions or animation: ${file}`);
     }
+    const width =
+      metadata.orientation && metadata.orientation >= 5 && metadata.orientation <= 8
+        ? metadata.height
+        : metadata.width;
+    const maxWidth = Math.min(width, WIDTHS.at(-1));
+    const widths = [...WIDTHS.filter((value) => value < maxWidth), maxWidth];
+    const sourcePath = webPath(publicDir, file);
+    const hash = createHash("sha256")
+      .update(pipelineHash)
+      .update(bytes)
+      .digest("hex")
+      .slice(0, 16);
+    const sources = [];
 
-    const meta = await sharp(targetFile).metadata();
-    manifest[webPath(file)] = {
-      webp: targetWebPath,
-      width: meta.width,
-      height: meta.height,
-    };
-  }
+    for (const targetWidth of widths) {
+      const reuseWebp =
+        ext === ".webp" &&
+        targetWidth === width &&
+        (!metadata.orientation || metadata.orientation === 1);
 
-  // Remove orphaned WebP files whose source no longer exists.
-  let removed = 0;
-  try {
-    const existing = await listFiles(OPTIMIZED_DIR);
-    const validTargets = new Set(
-      Object.values(manifest).map((entry) => join(PUBLIC_DIR, entry.webp.slice(1))),
-    );
-    for (const file of existing) {
-      if (!validTargets.has(file)) {
-        await unlink(file);
-        removed += 1;
+      const target = join(
+        optimizedDir,
+        `${relative(imagesDir, file)}.${hash}-${targetWidth}.webp`,
+      );
+      validTargets.add(target);
+      if (await existingVariant(target, targetWidth)) {
+        reused += 1;
+      } else {
+        await mkdir(dirname(target), { recursive: true });
+        const temporary = `${target}.${randomUUID()}.tmp`;
+        try {
+          if (reuseWebp) {
+            await writeFile(temporary, bytes);
+          } else {
+            const result = await sharp(bytes)
+              .rotate()
+              .resize({ width: targetWidth, withoutEnlargement: true })
+              .webp({ quality: WEBP_QUALITY, lossless: metadata.format === "png" })
+              .toFile(temporary);
+            if (result.width !== targetWidth) {
+              throw new Error(`Incorrect width for ${target}: ${result.width}`);
+            }
+          }
+          await rename(temporary, target);
+        } finally {
+          try {
+            await unlink(temporary);
+          } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+          }
+        }
+        generated += 1;
       }
+      sources.push({ src: webPath(publicDir, target), width: targetWidth });
     }
-  } catch {
-    // optimized dir does not exist yet — nothing to clean.
+
+    manifest[sourcePath] = { sources };
   }
 
-  // Sort keys for stable diffs.
+  let removed = 0;
+  let existing = [];
+  try {
+    existing = await listFiles(optimizedDir);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  for (const file of existing) {
+    if (!validTargets.has(file)) {
+      await unlink(file);
+      removed += 1;
+    }
+  }
+
   const sortedManifest = Object.fromEntries(
     Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)),
   );
-
-  await writeFile(
-    MANIFEST_PATH,
-    `${JSON.stringify(sortedManifest, null, 2)}\n`,
-    "utf8",
-  );
-
+  await writeFile(manifestPath, `${JSON.stringify(sortedManifest, null, 2)}\n`, "utf8");
   console.log(
-    `✓ Images: ${generated} generated, ${skipped} up to date, ${removed} orphans removed (${Date.now() - started}ms)`,
+    `✓ Images: ${generated} generated, ${reused} reused, ${removed} orphans removed (${Date.now() - started}ms)`,
   );
 }
 
-main().catch((error) => {
-  console.error("Image optimization failed:", error);
-  process.exit(1);
-});
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  const root = resolve(import.meta.dirname, "..");
+  optimizeImages(join(root, "public"), join(root, "src/lib/image-manifest.json")).catch(
+    (error) => {
+      console.error("Image optimization failed:", error);
+      process.exitCode = 1;
+    },
+  );
+}
