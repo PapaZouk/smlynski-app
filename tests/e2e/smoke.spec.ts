@@ -257,22 +257,23 @@ test.describe("new portfolio projects", () => {
       slug: "schody-gdansk-jasinskiego",
       count: 7,
       date: "2026-10",
-      label: "Data orientacyjna:",
     },
     { slug: "lazienka-i-korytarz-jelenska-huta", count: 5, date: "2026-12-04" },
     { slug: "wykonczenie-wnetrz-jagodnik", count: 6, date: "2025-06-16" },
   ];
 
-  test("home project cards hide photo dates but keep known completion dates", async ({
-    page,
-  }) => {
+  test("home project cards show dates without labels", async ({ page }) => {
     await page.goto("/");
     const section = page.locator('section[aria-labelledby="latest-projects-heading"]');
     const photoProject = section.locator("article").filter({
       has: page.locator('a[href="/projects/lazienka-i-korytarz-jelenska-huta"]'),
     });
     await expect(photoProject).toBeVisible();
-    await expect(photoProject.locator("time")).toHaveCount(0);
+    await expect(photoProject.locator("time")).toHaveAttribute(
+      "datetime",
+      "2026-12-04",
+    );
+    await expect(photoProject.locator("time")).toHaveText("4 grudnia 2026");
     await expect(photoProject).toContainText("Jeleńska Huta");
     const estimatedProject = section.locator("article").filter({
       has: page.locator('a[href="/projects/schody-gdansk-jasinskiego"]'),
@@ -281,9 +282,7 @@ test.describe("new portfolio projects", () => {
       "datetime",
       "2026-10",
     );
-    await expect(estimatedProject.locator("time")).toHaveText(
-      "Data orientacyjna: październik 2026",
-    );
+    await expect(estimatedProject.locator("time")).toHaveText("październik 2026");
     const completedProject = section.locator("article").filter({
       has: page.locator('a[href="/projects/wykonczenie-wnetrza-mieszkania"]'),
     });
@@ -346,10 +345,7 @@ test.describe("new portfolio projects", () => {
       const date = page.locator("main header time");
       if (project.date) {
         await expect(date).toHaveAttribute("datetime", project.date);
-        await expect(date).toContainText(project.label ?? "Zdjęcia:");
-        if (project.label) {
-          await expect(date).toHaveText("Data orientacyjna: październik 2026");
-        }
+        await expect(date).not.toContainText(/Data orientacyjna|Zdjęcia:/);
       } else {
         await expect(date).toHaveCount(0);
       }
@@ -391,7 +387,7 @@ test.describe("new portfolio projects", () => {
     await page.goto("/projects/remont-lazienki-gdynia-strzelcow");
     const photographed = page.locator("main header time");
     await expect(photographed).toHaveAttribute("datetime", "2025-12-04");
-    await expect(photographed).toContainText("Zdjęcia:");
+    await expect(photographed).toHaveText("4 grudnia 2025");
 
     await page.goto("/projects/wykonczenie-wnetrza-mieszkania");
     const completed = page.locator("main header time");

@@ -114,7 +114,6 @@ export default async function ProjectDetailPage({ params }: ProjectDetailProps) 
                   clipRule="evenodd"
                 />
               </svg>
-              {date.label && `${date.label}: `}
               {formatDate(date.value)}
             </time>
           )}
